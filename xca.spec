@@ -6,6 +6,7 @@ License:	BSD
 Group:		System/Servers
 URL:		https://www.hohnstaedt.de/xca/xca.html
 Source0:	https://github.com/chris2511/xca/releases/download/RELEASE.%{version}/xca-%{version}.tar.gz
+Patch0:		xca-2.9.0-openssl4.patch
 Source11:	%{name}-16x16.png
 Source12:	%{name}-32x32.png
 Source13:	%{name}-48x48.png

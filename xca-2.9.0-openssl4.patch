@@ -1,0 +1,13 @@
+--- a/lib/pkcs11.cpp
++++ b/lib/pkcs11.cpp
+@@ -19,6 +19,10 @@
+ #include <openssl/rand.h>
+ #include <openssl/engine.h>
+ #include <openssl/evp.h>
++#if OPENSSL_VERSION_MAJOR >= 4
++/* ENGINE and EVP_PKEY_METHOD are gone. Skip the PKCS#11 Ed25519 method. */
++#undef EVP_PKEY_ED25519
++#endif
+ #include <QThread>
+ 
+ #include "PwDialogCore.h"
