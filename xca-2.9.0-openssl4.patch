@@ -1,5 +1,45 @@
---- a/lib/pkcs11.cpp
-+++ b/lib/pkcs11.cpp
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/asn1int.cpp /tmp/xca-fix/lib/asn1int.cpp
+--- a/lib/asn1int.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/asn1int.cpp	2026-12-03 12:05:00.563716792 +0100
+@@ -67,7 +67,7 @@
+ QString a1int::toQString(int dec) const
+ {
+ 	QString r;
+-	if (in->length == 0) {
++	if (ASN1_STRING_length(in.data()) == 0) {
+ 		return r;
+ 	}
+ 	QSharedPointer<BIGNUM> bn(ASN1_INTEGER_to_BN(get0(), NULL), BN_free);
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/asn1time.cpp /tmp/xca-fix/lib/asn1time.cpp
+--- a/lib/asn1time.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/asn1time.cpp	2026-12-03 12:05:00.563992155 +0100
+@@ -50,7 +50,8 @@
+ 	gt = ASN1_TIME_to_generalizedtime((ASN1_TIME*)a, NULL);
+ 	if (!gt)
+ 		return -1;
+-	t = QString::fromLatin1((char*)gt->data, gt->length);
++	t = QString::fromLatin1((const char *)ASN1_STRING_get0_data(gt),
++		ASN1_STRING_length(gt));
+ 	ASN1_GENERALIZEDTIME_free(gt);
+ 	return fromPlain(t);
+ }
+@@ -72,8 +73,11 @@
+ 		atime = ASN1_TIME_new();
+ 	if (!atime)
+ 		return -1;
+-	atime->type = type;
+-	if (ASN1_STRING_set(atime, str.toLatin1(), str.length()))
++	/* OpenSSL 4 hides ASN1_STRING members. The string selects the type. */
++	QByteArray ba = str.toLatin1();
++	if (!ASN1_TIME_set_string(atime, ba.constData()))
++		return -1;
++	if (ASN1_STRING_type(atime) != type)
+ 		return -1;
+ 	return 0;
+ }
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/pkcs11.cpp /tmp/xca-fix/lib/pkcs11.cpp
+--- a/lib/pkcs11.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/pkcs11.cpp	2026-12-03 12:05:00.564910086 +0100
 @@ -19,6 +19,10 @@
  #include <openssl/rand.h>
  #include <openssl/engine.h>
@@ -11,3 +51,288 @@
  #include <QThread>
  
  #include "PwDialogCore.h"
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/pki_pkcs12.cpp /tmp/xca-fix/lib/pki_pkcs12.cpp
+--- a/lib/pki_pkcs12.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/pki_pkcs12.cpp	2026-12-03 12:05:00.564812985 +0100
+@@ -85,7 +85,7 @@
+ 	}
+ 	pki_ign_openssl_error();
+ 	if (mycert) {
+-		unsigned char *str = X509_alias_get0(mycert, NULL);
++		const unsigned char *str = X509_alias_get0(mycert, NULL);
+ 		if (str)
+ 			alias = QString::fromUtf8((const char *)str);
+ 		alias = QString::fromUtf8(alias.toLatin1());
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/pki_scard.cpp /tmp/xca-fix/lib/pki_scard.cpp
+--- a/lib/pki_scard.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/pki_scard.cpp	2026-12-03 12:05:00.564702804 +0100
+@@ -187,7 +187,8 @@
+ 			d2i_bytearray(D2I_VOID(d2i_ASN1_OCTET_STRING), ba);
+ 		pki_openssl_error();
+ 
+-		BIGNUM *bn = BN_bin2bn(os->data, os->length, NULL);
++		BIGNUM *bn = BN_bin2bn(ASN1_STRING_get0_data(os),
++			ASN1_STRING_length(os), NULL);
+ 		pki_openssl_error();
+ 
+ 		EC_POINT *point = EC_POINT_bn2point(group, bn, NULL, NULL);
+@@ -215,8 +216,8 @@
+ 			d2i_bytearray(D2I_VOID(d2i_ASN1_OCTET_STRING), ba);
+ 		pki_openssl_error();
+ 		pkey = EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, NULL,
+-			(const uint8_t *)os->data,
+-			os->length);
++			ASN1_STRING_get0_data(os),
++			ASN1_STRING_length(os));
+ 		pki_openssl_error();
+ 		ASN1_OCTET_STRING_free(os);
+ 		pki_openssl_error();
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/pki_x509.cpp /tmp/xca-fix/lib/pki_x509.cpp
+--- a/lib/pki_x509.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/pki_x509.cpp	2026-12-03 12:05:00.564780115 +0100
+@@ -836,7 +836,7 @@
+ bool pki_x509::compareNameAndKey(pki_x509 *other)
+ {
+ 	int r;
+-	X509_NAME *s1, *s2;
++	const X509_NAME *s1, *s2;
+ 	EVP_PKEY *pub1, *pub2;
+ 
+ 	if (!cert || !other->cert)
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/pki_x509req.cpp /tmp/xca-fix/lib/pki_x509req.cpp
+--- a/lib/pki_x509req.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/pki_x509req.cpp	2026-12-03 12:05:00.564735724 +0100
+@@ -204,7 +204,8 @@
+ 		return;
+ 
+ 	ASN1_STRING *a = QStringToAsn1(content, nid);
+-	X509_REQ_add1_attr_by_NID(request, nid, a->type, a->data, a->length);
++	X509_REQ_add1_attr_by_NID(request, nid, ASN1_STRING_type(a),
++		ASN1_STRING_get0_data(a), ASN1_STRING_length(a));
+ 	ASN1_STRING_free(a);
+ 	openssl_error_msg(QString("'%1' (%2)").arg(content).arg(OBJ_nid2ln(nid)));
+ }
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/x509name.cpp /tmp/xca-fix/lib/x509name.cpp
+--- a/lib/x509name.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/x509name.cpp	2026-12-03 12:05:00.563923705 +0100
+@@ -89,7 +89,7 @@
+ QString x509name::getEntry(int i) const
+ {
+ 	QString ret;
+-	ASN1_STRING *d;
++	const ASN1_STRING *d;
+ 
+ 	if ( i<0 || i>entryCount() )
+ 		return ret;
+@@ -102,7 +102,7 @@
+ QString x509name::getEntryTag(int i) const
+ {
+ 	QString s = QObject::tr("Invalid");
+-	ASN1_STRING *d;
++	const ASN1_STRING *d;
+ 
+ 	if (i<0 || i>=entryCount())
+ 		i = entryCount() - 1;
+@@ -111,7 +111,7 @@
+ 	if (!d)
+ 		return s;
+ 
+-	s = ASN1_tag2str(d->type);
++	s = ASN1_tag2str(ASN1_STRING_type(d));
+ 	return s;
+ }
+ 
+@@ -154,13 +154,13 @@
+ 
+ int x509name::nid(int i) const
+ {
+-	X509_NAME_ENTRY *ne = X509_NAME_get_entry(get0(), i);
++	const X509_NAME_ENTRY *ne = X509_NAME_get_entry(get0(), i);
+ 	return ne ? OBJ_obj2nid(X509_NAME_ENTRY_get_object(ne)) : NID_undef;
+ }
+ 
+ QString x509name::getOid(int i) const
+ {
+-	X509_NAME_ENTRY *ne = X509_NAME_get_entry(_get(), i);
++	const X509_NAME_ENTRY *ne = X509_NAME_get_entry(_get(), i);
+ 	return ne ? OBJ_obj2QString(X509_NAME_ENTRY_get_object(ne), 1) : QString();
+ }
+ 
+@@ -258,7 +258,8 @@
+ 	if (entry.isEmpty())
+ 		return;
+ 	ASN1_STRING *a = QStringToAsn1(entry.simplified(), nid);
+-	X509_NAME_add_entry_by_NID(_get(), nid, a->type, a->data, a->length, -1, 0);
++	X509_NAME_add_entry_by_NID(_get(), nid, ASN1_STRING_type(a),
++		ASN1_STRING_get0_data(a), ASN1_STRING_length(a), -1, 0);
+ 	ASN1_STRING_free(a);
+ 	openssl_error_msg(QString("'%1' (%2)").arg(entry).arg(OBJ_nid2ln(nid)));
+ }
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/x509v3ext.cpp /tmp/xca-fix/lib/x509v3ext.cpp
+--- a/lib/x509v3ext.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/x509v3ext.cpp	2026-12-03 12:05:00.564629543 +0100
+@@ -49,8 +49,8 @@
+ x509v3ext &x509v3ext::set(const X509_EXTENSION *n)
+ {
+ 	if (n) {
+-		ASN1_OCTET_STRING *str = X509_EXTENSION_get_data((X509_EXTENSION *)n);
+-		if (!str || !str->length)
++		const ASN1_OCTET_STRING *str = X509_EXTENSION_get_data((X509_EXTENSION *)n);
++		if (!str || !ASN1_STRING_length(str))
+ 			n = nullptr;
+ 	}
+ 	if (ext != nullptr)
+@@ -116,7 +116,7 @@
+ 
+ const ASN1_OBJECT *x509v3ext::object() const
+ {
+-	ASN1_OBJECT *obj = nullptr;
++	const ASN1_OBJECT *obj = nullptr;
+ 	if (ext) {
+ 		obj = X509_EXTENSION_get_object(ext);
+ 		ign_openssl_error();
+@@ -166,9 +166,9 @@
+ 	return ext ? X509_EXTENSION_get_critical(ext) : 0;
+ }
+ 
+-ASN1_OCTET_STRING *x509v3ext::getData() const
++const ASN1_OCTET_STRING *x509v3ext::getData() const
+ {
+-	return ext ? X509_EXTENSION_get_data(ext) : nullptr;;
++	return ext ? X509_EXTENSION_get_data(ext) : nullptr;
+ }
+ 
+ QString x509v3ext::getValue() const
+@@ -178,7 +178,7 @@
+ 		return QString();
+ 	int ret = X509V3_EXT_print(bba, ext, X509V3_EXT_DEFAULT, 0);
+ 	if (ign_openssl_error() || !ret)
+-		ret = ASN1_STRING_print(bba, (ASN1_STRING *)getData());
++		ret = ASN1_STRING_print(bba, getData());
+ 	if (ign_openssl_error() || !ret)
+ 		return QString();
+ 	return bba.qstring().trimmed();
+@@ -318,7 +318,7 @@
+ static bool
+ genName2conf(GENERAL_NAME *gen, QString tag, QString *single, QString *sect)
+ {
+-	unsigned char *p;
++	const unsigned char *p;
+ 	QString ret;
+ 
+ 	switch (gen->type) {
+@@ -335,22 +335,22 @@
+ 		return true;
+ 	}
+ 	case GEN_IPADD:
+-		p = gen->d.ip->data;
+-		if (gen->d.ip->length == 4) {
++		p = ASN1_STRING_get0_data(gen->d.ip);
++		if (ASN1_STRING_length(gen->d.ip) == 4) {
+ 			*single = QString("IP:%1.%2.%3.%4").
+ 				arg(p[0]).arg(p[1]).arg(p[2]).arg(p[3]);
+ 			return true;
+-		} else if(gen->d.ip->length == 8) {
++		} else if(ASN1_STRING_length(gen->d.ip) == 8) {
+ 			*single = QString("IP:%1.%2.%3.%4/%5.%6.%7.%8").
+ 			                    arg(p[0]).arg(p[1]).arg(p[2]).arg(p[3]).
+ 			                    arg(p[4]).arg(p[5]).arg(p[6]).arg(p[7]);
+ 			return true;
+-		} else if(gen->d.ip->length == 16) {
+-			*single = "IP:" + ipv6_from_binary(gen->d.ip->data);
++		} else if(ASN1_STRING_length(gen->d.ip) == 16) {
++			*single = "IP:" + ipv6_from_binary(ASN1_STRING_get0_data(gen->d.ip));
+ 			return true;
+-		} else if(gen->d.ip->length == 32) {
+-			*single = "IP:" + ipv6_from_binary(gen->d.ip->data) +
+-				"/" + ipv6_from_binary(gen->d.ip->data +16);
++		} else if(ASN1_STRING_length(gen->d.ip) == 32) {
++			*single = "IP:" + ipv6_from_binary(ASN1_STRING_get0_data(gen->d.ip)) +
++				"/" + ipv6_from_binary(ASN1_STRING_get0_data(gen->d.ip) + 16);
+ 			return true;
+ 		}
+ 		return false;
+@@ -372,9 +372,9 @@
+ 			*single = QString("otherName:%1;FORMAT:HEX,%2").
+ 			arg(obj2SnOid(gen->d.otherName->type_id)).
+ 			arg(asn1Type2Name(type));
+-			for (int i=0; i<a->length; i++) {
++			for (int i=0; i<ASN1_STRING_length(a); i++) {
+ 				*single += QString(":%1").
+-				arg((int)(a->data[i]), 2, 16, QChar('0'));
++				arg((int)ASN1_STRING_get0_data(a)[i], 2, 16, QChar('0'));
+ 			}
+ 		}
+ 		return true;
+@@ -423,12 +423,12 @@
+ 		return false;
+ 
+ 	if (!str) {
+-		const unsigned char *p = getData()->data;
+-		str = d2i_ASN1_OCTET_STRING(NULL, &p, getData()->length);
++		const unsigned char *p = ASN1_STRING_get0_data(getData());
++		str = d2i_ASN1_OCTET_STRING(NULL, &p, ASN1_STRING_length(getData()));
+ 		if (ign_openssl_error() || !str)
+ 			return false;
+ 		ret = QString("<ERROR: NOT IA5 but %1>%2").
+-			arg(asn1Type2Name(str->type)).
++			arg(asn1Type2Name(ASN1_STRING_type(str))).
+ 			arg(QString(asn1ToQString(str)));
+ 	} else {
+ 		ret = QString(asn1ToQString(str));
+@@ -824,10 +824,10 @@
+ 
+ 	const ASN1_OBJECT *o = object();
+ 	QString der, obj = o ? obj2SnOid(o) : QString("INVALID");
+-	ASN1_OCTET_STRING *v = getData();
++	const ASN1_OCTET_STRING *v = getData();
+ 
+-	for (int i=0; v && i < v->length; i++)
+-		der += QString(":%1").arg((int)(v->data[i]), 2, 16, QChar('0'));
++	for (int i=0; v && i < ASN1_STRING_length(v); i++)
++		der += QString(":%1").arg((int)ASN1_STRING_get0_data(v)[i], 2, 16, QChar('0'));
+ 
+ 	if (adv)
+ 		*adv = QString("%1=%2DER%3\n").arg(obj).
+@@ -1037,7 +1037,7 @@
+ 
+ bool x509v3ext::isValid() const
+ {
+-	return ext && getData() && getData()->length > 0 &&
++	return ext && getData() && ASN1_STRING_length(getData()) > 0 &&
+ 		OBJ_obj2nid(X509_EXTENSION_get_object(ext)) != NID_undef;
+ }
+ 
+diff -Naur /tmp/xca-all/xca-2.9.0/lib/x509v3ext.h /tmp/xca-fix/lib/x509v3ext.h
+--- a/lib/x509v3ext.h	2025-03-28 19:28:15.000000000 +0100
++++ b/lib/x509v3ext.h	2026-12-03 12:05:00.564023636 +0100
+@@ -35,7 +35,7 @@
+ 	// bool operator == (const x509v3ext &x) const;
+ 	QString getObject() const;
+ 	int getCritical() const;
+-	ASN1_OCTET_STRING *getData() const;
++	const ASN1_OCTET_STRING *getData() const;
+ 	QString getValue() const;
+ 	QString getHtmlValue() const;
+ 	QString getConsoleValue(const QString &indent) const;
+diff -Naur /tmp/xca-all/xca-2.9.0/widgets/CertDetail.cpp /tmp/xca-fix/widgets/CertDetail.cpp
+--- a/widgets/CertDetail.cpp	2025-03-28 19:28:15.000000000 +0100
++++ b/widgets/CertDetail.cpp	2026-12-03 12:05:00.564874566 +0100
+@@ -269,7 +269,7 @@
+ 
+ 			int count = X509_ATTRIBUTE_count(att);
+ 			for (int j=0; j<count; j++) {
+-				ASN1_TYPE *at = X509_ATTRIBUTE_get0_type(att, j);
++				const ASN1_TYPE *at = X509_ATTRIBUTE_get0_type(att, j);
+ 				label = labelFromAsn1String(at->value.asn1_string);
+ 				attrLayout->addWidget(label, ii, j +1);
+ 			}
+@@ -289,7 +289,7 @@
+ 	QLabel *label;
+ 	label = new CopyLabel(this);
+ 	label->setText(asn1ToQString(s));
+-	label->setToolTip(QString(ASN1_tag2str(s->type)));
++	label->setToolTip(QString(ASN1_tag2str(ASN1_STRING_type(s))));
+ 	return label;
+ }
+ 
