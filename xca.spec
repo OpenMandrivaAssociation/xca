@@ -20,6 +20,7 @@ BuildRequires:	pkgconfig(Qt5Gui)
 BuildRequires:	pkgconfig(Qt5Help)
 BuildRequires:	pkgconfig(Qt5Sql)
 BuildRequires:	pkgconfig(Qt5Widgets)
+BuildRequires:	cmake(Qt5Test)
 BuildRequires:	qt5-qttools
 BuildRequires:	db-devel
 BuildRequires:	pkgconfig(openssl) >= 1.1
