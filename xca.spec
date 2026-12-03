@@ -23,7 +23,6 @@ BuildRequires:	pkgconfig(Qt5Widgets)
 BuildRequires:	qt5-qttools
 BuildRequires:	db-devel
 BuildRequires:	pkgconfig(openssl) >= 1.1
-BuildRequires:	linuxdoc-tools
 BuildRequires:	libltdl-devel
 
 %description
