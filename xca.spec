@@ -58,8 +58,10 @@ install -m644 %{SOURCE13} %{buildroot}%{_iconsdir}/hicolor/48x48/apps/%{name}.pn
 
 %files
 %doc AUTHORS COPYRIGHT
-%{_iconsdir}/hicolor/*/apps/%{name}.png
+%{_iconsdir}/hicolor/*/*/*
 %{_datadir}/applications/*.desktop
+%{_datadir}/bash-completion/completions/%{name}
+%{_datadir}/metainfo/de.hohnstaedt.xca.metainfo.xml
 %{_bindir}/%{name}
 %{_datadir}/%{name}
 %{_mandir}/man1/*.1*
