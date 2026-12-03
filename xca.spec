@@ -58,7 +58,6 @@ install -m644 %{SOURCE13} %{buildroot}%{_iconsdir}/hicolor/48x48/apps/%{name}.pn
 
 %files
 %doc AUTHORS COPYRIGHT
-%doc doc/*.html
 %{_iconsdir}/hicolor/*/apps/%{name}.png
 %{_datadir}/applications/*.desktop
 %{_bindir}/%{name}
